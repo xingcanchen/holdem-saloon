@@ -11,7 +11,7 @@
     "dist": "electron-builder --win portable nsis"
   },
   "author": "Hold'em Saloon",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "type": "commonjs",
   "dependencies": {

@@ -143,4 +143,4 @@ tools/build-fonts.js    copies the web fonts and their licenses into public/font
 
 ## License
 
-No open-source license has been chosen yet, so all rights are reserved by the author. The bundled fonts remain under their own licenses.
+Released under the [MIT License](LICENSE): the code and the game's own art may be used, modified and redistributed, as long as the copyright and license notice are kept. The bundled fonts remain under their own licenses (see `public/fonts/*/`).
