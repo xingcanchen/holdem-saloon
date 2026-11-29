@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>德州酒馆 · Hold'em Saloon</title>
+<link rel="icon" href="assets/ui/emblem.webp">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/west.css">
+<link rel="stylesheet" href="css/neon.css">
+</head>
+<body data-skin="west">
+<div id="bg-menu"></div>
+<div id="bg-game"></div>
+<div id="fx-overlay"></div>
+
+<!-- ================= MENU ================= -->
+<section id="scr-menu" class="screen">
+  <div class="menu-left">
+    <div class="brand">
+      <img class="brand-emblem skin-emblem" alt="">
+      <div class="brand-text">
+        <h1 class="brand-title" data-t="brand.title"></h1>
+        <div class="brand-sub" data-t="brand.sub"></div>
+      </div>
+    </div>
+    <nav class="menu-buttons">
+      <button id="go-single" class="menu-btn"><span class="mb-title" data-t="menu.single"></span><span class="mb-sub" data-t="menu.single.sub"></span></button>
+      <button id="go-hotseat" class="menu-btn"><span class="mb-title" data-t="menu.hotseat"></span><span class="mb-sub" data-t="menu.hotseat.sub"></span></button>
+      <button id="go-online" class="menu-btn"><span class="mb-title" data-t="menu.online"></span><span class="mb-sub" data-t="menu.online.sub"></span></button>
+      <div class="menu-row">
+        <button id="go-settings" class="menu-btn small"><span class="mb-title" data-t="menu.settings"></span></button>
+        <button id="go-rules" class="menu-btn small"><span class="mb-title" data-t="menu.rules"></span></button>
+      </div>
+    </nav>
+    <p class="disclaimer" data-t="disclaimer"></p>
+  </div>
+
+  <div class="menu-right">
+    <div class="menu-top">
+      <div class="skin-switch">
+        <div class="ss-label" data-t="skin.pick"></div>
+        <div class="ss-opts">
+          <button class="skin-opt" data-skin="west"><span class="so-img"></span><span class="so-text"><b data-t="skin.west"></b><small data-t="skin.west.en"></small></span></button>
+          <button class="skin-opt" data-skin="neon"><span class="so-img"></span><span class="so-text"><b data-t="skin.neon"></b><small data-t="skin.neon.en"></small></span></button>
+        </div>
+      </div>
+      <div class="profile-card">
+        <div class="pf-head" data-t="pf.head"></div>
+        <div class="pf-body">
+          <button id="pf-avatar-btn" class="pf-avatar-btn" data-t-title="pf.avatarTitle"><img class="pf-avatar" alt=""></button>
+          <div class="pf-main">
+            <input id="pf-name" maxlength="12" data-t-title="pf.nameTitle" spellcheck="false">
+            <div class="pf-money"><span class="pf-bal-label" data-t="pf.balance"></span><b class="pf-bankroll"></b></div>
+            <div id="pf-stats" class="pf-stats"></div>
+          </div>
+        </div>
+        <button class="btn gold claim pf-claim"></button>
+      </div>
+    </div>
+    <div class="menu-dealer">
+      <img class="dealer-preview" alt="">
+      <div class="menu-dealer-plate"><span data-t="menu.dealer"></span><b class="dealer-preview-name"></b><button id="menu-dealer" class="btn small" data-t="menu.dealer.change"></button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= LOBBY ================= -->
+<section id="scr-lobby" class="screen">
+  <div class="lobby panel">
+    <div class="lobby-head">
+      <button id="lobby-back" class="btn" data-t="lobby.back"></button>
+      <h2 data-t="lobby.title"></h2>
+      <div class="lobby-money"><img class="pf-avatar" alt=""><b class="pf-bankroll"></b><button class="btn small claim" data-t="join.claim"></button></div>
+    </div>
+    <div class="lobby-conn">
+      <label data-t="lobby.addr"></label>
+      <input id="server-addr" data-t-ph="lobby.addrPh" spellcheck="false">
+      <button id="btn-connect" class="btn" data-t="lobby.connect"></button>
+      <span id="conn-status" class="conn-status"></span>
+    </div>
+    <div id="lobby-share" class="lobby-share"></div>
+    <div class="lobby-body">
+      <div class="lobby-rooms">
+        <div class="lr-head"><h3 data-t="lobby.rooms"></h3><button id="btn-refresh" class="btn small" data-t="lobby.refresh"></button><button id="btn-create" class="btn gold" data-t="lobby.create"></button></div>
+        <div id="room-list" class="room-list"></div>
+      </div>
+      <div class="lobby-help">
+        <h3 data-t="lobby.help.title"></h3>
+        <div data-t="lobby.help"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= GAME ================= -->
+<section id="scr-game" class="screen">
+  <div class="topbar">
+    <div class="tb-left">
+      <button id="btn-menu" class="tb-btn" data-t-title="tb.menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <div class="tb-info"><b id="game-title"></b><span id="game-blinds"></span><span id="game-hand"></span></div>
+    </div>
+    <div class="tb-right">
+      <div class="tb-money" data-t-title="tb.money"><b class="pf-bankroll"></b></div>
+      <div class="tb-money" data-t-title="tb.stack"><span data-t="tb.stack"></span> <b id="game-stack">-</b></div>
+      <button class="tb-btn claim" data-t-title="tb.claim"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button id="btn-log" class="tb-btn" data-t-title="tb.log"><svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4"/></svg></button>
+      <button id="btn-music" class="tb-btn" data-t-title="tb.music"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path class="off-slash" d="M3 3l18 18"/></svg></button>
+      <button id="btn-sound" class="tb-btn" data-t-title="tb.sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on-waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="off-slash" d="M16 9l5 6M21 9l-5 6"/></svg></button>
+      <button id="btn-full" class="tb-btn" data-t-title="tb.full"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div id="game-menu" class="game-menu">
+      <button id="gm-rebuy" data-t="gm.rebuy"></button>
+      <button id="gm-sitout" data-t="gm.sitout"></button>
+      <button id="gm-dealer" data-t="gm.dealer"></button>
+      <button id="gm-settings" data-t="gm.settings"></button>
+      <button id="gm-rules" data-t="gm.rules"></button>
+      <button id="gm-leave" class="danger" data-t="gm.leave"></button>
+    </div>
+  </div>
+  <div id="stage-area"><div id="stage"></div></div>
+</section>
+
+<div id="modal" class="modal"><div class="modal-box"></div></div>
+<div id="dialog" class="modal dialog"><div class="modal-box narrow"></div></div>
+<div id="toasts"></div>
+
+<script src="js/shared/cards.js"></script>
+<script src="js/shared/engine.js"></script>
+<script src="js/shared/ai.js"></script>
+<script src="js/shared/room.js"></script>
+<script src="js/client/util.js"></script>
+<script src="js/client/themes.js"></script>
+<script src="js/client/texts.js"></script>
+<script src="js/client/audio.js"></script>
+<script src="js/client/net.js"></script>
+<script src="js/client/table-ui.js"></script>
+<script src="js/client/app.js"></script>
+</body>
+</html>

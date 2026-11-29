@@ -1,0 +1,7 @@
+node_modules/
+dist/
+art_raw/
+.claude/
+*.log
+.DS_Store
+Thumbs.db
