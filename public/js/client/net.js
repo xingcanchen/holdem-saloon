@@ -82,7 +82,9 @@
     }
     send(msg) {
       if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(msg));
-      else this.queue.push(msg);
+      // a bet clicked while offline is dropped, not replayed: after reconnecting it could land on a later turn.
+      // The reconnect sync brings back the current legal actions.
+      else if (msg.t !== 'action') this.queue.push(msg);
     }
     close() { this.closedByUser = true; if (this.ws) this.ws.close(); }
   }

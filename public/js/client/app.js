@@ -74,7 +74,7 @@
     const sk = Skins.SKINS[Skins.skin()];
     document.body.dataset.skin = sk.id;
     document.title = T('doc.title');
-    document.documentElement.style.setProperty('--card-back', `url("${sk.cardBack}")`);
+    document.documentElement.style.setProperty('--card-back', `url("${new URL(sk.cardBack, document.baseURI).href}")`);
     $('#bg-menu').style.backgroundImage = `url("${sk.menuBg}")`;
     $('#bg-game').style.backgroundImage = `url("${sk.tableBg}")`;
     $$('.skin-emblem').forEach((i) => { i.src = sk.emblem; });
@@ -227,17 +227,18 @@
     const { box, close } = modal(`<h2>${T('av.title')}</h2><div class="av-grid">${list}
       ${custom ? `<button class="av-opt ${current === custom ? 'on' : ''}" data-id="__custom"><img src="${custom}"></button>` : ''}
       <label class="av-opt upload"><span class="up-plus">＋</span><span>${T('av.upload')}</span><input type="file" accept="image/*" hidden></label></div>`, { cls: 'narrow' });
+    // close first: onPick may open another dialog in the same #modal (the hot-seat setup does)
     $$('.av-opt[data-id]', box).forEach((b) => b.onclick = () => {
       const id = b.dataset.id === '__custom' ? custom : b.dataset.id;
       SFX.click();
-      onPick(id); close();
+      close(); onPick(id);
     });
     $('input[type=file]', box).onchange = async (e) => {
       const f = e.target.files[0];
       if (!f) return;
       const data = await downscale(f, 256, 256, true);
       store.set('customAvatar', data);
-      onPick(data); close();
+      close(); onPick(data);
     };
   }
 
@@ -396,7 +397,15 @@
   }
 
   function openHotseatSetup() {
-    const last = store.get('lastHotseat', { humans: 2, seats: 6, blinds: 1, difficulty: 'normal' });
+    // stored values are checked: 1.0.0 could save an empty setup here after a portrait was picked
+    const saved = store.get('lastHotseat', null) || {};
+    const humans = [2, 3, 4, 5, 6].includes(saved.humans) ? saved.humans : 2;
+    const last = {
+      humans,
+      seats: Number.isInteger(saved.seats) && saved.seats >= humans && saved.seats <= 9 ? saved.seats : Math.max(6, humans),
+      blinds: Number.isInteger(saved.blinds) && saved.blinds >= 0 && saved.blinds < BLINDS.length ? saved.blinds : 1,
+      difficulty: ['easy', 'normal', 'hard'].includes(saved.difficulty) ? saved.difficulty : 'normal',
+    };
     const players = (store.get('hotseatPlayers', null) || []).map((x) => x && Object.assign({}, x, { avatar: Skins.normAvatar(x.avatar) }));
     const defaults = ['a2', 'a3', 'a1', 'a4', 'a0', 'a7'];
     for (let i = 0; i < 6; i++) if (!players[i]) players[i] = { name: i === 0 ? App.profile.name : T('hs.player', { n: i + 1 }), avatar: defaults[i] };
@@ -416,7 +425,8 @@
       for (let i = 0; i < n; i++) {
         const row = el('div', 'hs-row');
         row.innerHTML = `<button type="button" class="hs-av"><img src="${Skins.avatarImg(players[i].avatar)}"></button><input maxlength="10" value="${esc(players[i].name)}" spellcheck="false">`;
-        $('.hs-av', row).onclick = () => pickAvatar(players[i].avatar, (id) => { players[i].avatar = id; reopen(); });
+        // read the setup before the picker replaces this dialog's contents
+        $('.hs-av', row).onclick = () => { const setup = collect(); pickAvatar(players[i].avatar, (id) => { players[i].avatar = id; reopen(setup); }); };
         $('input', row).oninput = (e) => { players[i].name = e.target.value.trim() || T('hs.player', { n: i + 1 }); };
         wrap.appendChild(row);
       }
@@ -424,7 +434,7 @@
       if (seats < n) $$('.seg[data-name=seats] button', box).forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === n));
     };
     const collect = () => ({ humans: Number(segVal(box, 'humans')), seats: Math.max(Number(segVal(box, 'seats')), Number(segVal(box, 'humans'))), blinds: Number(segVal(box, 'blinds')), difficulty: segVal(box, 'difficulty') });
-    const reopen = () => { store.set('hotseatPlayers', players); store.set('lastHotseat', collect()); openHotseatSetup(); };
+    const reopen = (setup) => { store.set('hotseatPlayers', players); store.set('lastHotseat', setup); openHotseatSetup(); };
     bindSeg(box, renderPlayers);
     renderPlayers();
     $('.go', box).onclick = () => {

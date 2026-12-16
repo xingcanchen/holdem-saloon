@@ -96,7 +96,7 @@ npm install
 
 npm start          # desktop app (Electron)
 npm run server     # web version + multiplayer server at http://localhost:7777
-npm test           # rules engine + online play tests
+npm test           # rules engine, online play and server tests
 npm run dist       # build the Windows portable exe and installer into dist/
 ```
 
@@ -131,7 +131,7 @@ public/                 the game client (plain HTML/CSS/JS, no build step)
   fonts/                bundled web fonts with their licenses
 server/server.js        static file server + WebSocket multiplayer server
 electron/main.js        desktop wrapper (starts the server and opens the game window)
-test/                   engine and online tests
+test/                   engine, online and server tests
 tools/build-fonts.js    copies the web fonts and their licenses into public/fonts
 ```
 

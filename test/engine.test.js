@@ -102,9 +102,60 @@ console.log('equity ok', eqAA.toFixed(3), eqFlush.toFixed(3));
   console.log('side pots ok');
 }
 
+// ---- forfeit: a player leaving mid-hand folds out of turn; no chips are created or lost ----
+{
+  const total = (t) => t.seats.reduce((a, s) => a + (s ? s.stack + s.total : 0), 0);
+  const finish = (t) => { let g = 0; while (t.phase !== 'handEnd') { if (++g > 50) throw new Error('stuck ' + t.phase); if (t.phase === 'betting') t.act(t.toAct, { type: 'call' }); else t.advance(); } };
+  { // heads-up, the all-in player leaves before the other acts: the whole all-in goes to the player still in
+    const t = new Table({ seats: 2, sb: 50, bb: 100 });
+    t.sit(0, { id: 'a', name: 'A', stack: 5000 }); t.sit(1, { id: 'b', name: 'B', stack: 5000 });
+    t.button = 1; t.startHand(); // heads-up: the button (0) is the small blind and acts first
+    assert.strictEqual(t.toAct, 0);
+    t.act(0, { type: 'allin' });
+    assert.ok(t.forfeit(0), 'all-in hand can be forfeited out of turn');
+    assert.strictEqual(t.phase, 'streetEnd', 'one hand left ends the betting');
+    finish(t);
+    assert.strictEqual(t.seats[1].stack, 10000, 'B wins all of A\'s chips');
+    assert.strictEqual(t.seats[0].stack, 0, 'nothing is returned to the empty seat');
+  }
+  { // both all-in, cards running out: the leaver folds between streets, the other wins
+    const t = new Table({ seats: 2, sb: 50, bb: 100 });
+    t.sit(0, { id: 'a', name: 'A', stack: 3000 }); t.sit(1, { id: 'b', name: 'B', stack: 3000 });
+    t.button = 1; t.startHand();
+    t.act(0, { type: 'allin' }); t.act(1, { type: 'call' });
+    t.advance(); // flop, running out
+    assert.strictEqual(t.phase, 'streetEnd');
+    assert.ok(t.forfeit(1));
+    finish(t);
+    assert.ok(t.lastResult.uncontested && t.lastResult.pots[0].winners[0].seat === 0);
+    assert.strictEqual(t.seats[0].stack, 6000);
+  }
+  { // three-way: a player who already acted leaves while another is to act; betting carries on and chips add up
+    const t = new Table({ seats: 3, sb: 50, bb: 100 });
+    for (let i = 0; i < 3; i++) t.sit(i, { id: 'p' + i, name: 'P' + i, stack: 4000 });
+    t.button = 2; t.startHand(); // btn 0, sb 1, bb 2, utg 0
+    const before = total(t);
+    t.act(0, { type: 'raise', to: 600 }); // now sb (1) to act
+    assert.ok(t.forfeit(0));
+    assert.strictEqual(t.phase, 'betting'); assert.strictEqual(t.toAct, 1);
+    finish(t);
+    assert.strictEqual(t.seats.reduce((a, s) => a + s.stack, 0), before, 'chips conserved');
+    assert.strictEqual(t.seats[0].stack, 3400, 'the leaver\'s raise stays in the pot');
+  }
+  { // the last hand still in has already won: it is not folded
+    const t = new Table({ seats: 2, sb: 50, bb: 100 });
+    t.sit(0, { id: 'a', name: 'A', stack: 1000 }); t.sit(1, { id: 'b', name: 'B', stack: 1000 });
+    t.button = 1; t.startHand();
+    t.act(0, { type: 'fold' });
+    assert.strictEqual(t.forfeit(1), false);
+    assert.strictEqual(t.forfeit(0), false, 'a folded hand is not folded twice');
+  }
+  console.log('forfeit ok');
+}
+
 // ---- random simulation: invariants ----
 {
-  let hands = 0, showdowns = 0, splits = 0;
+  let hands = 0, showdowns = 0, splits = 0, forfeits = 0;
   for (let game = 0; game < 40; game++) {
     const n = 2 + (game % 8);
     const t = new Table({ seats: n, sb: 50, bb: 100 });
@@ -117,7 +168,10 @@ console.log('equity ok', eqAA.toFixed(3), eqFlush.toFixed(3));
       let guard = 0;
       while (t.phase !== 'handEnd') {
         if (++guard > 500) throw new Error('stuck hand ' + t.phase);
-        if (t.phase === 'betting') {
+        if (Math.random() < 0.03) { // now and then a player leaves mid-hand, in or out of turn
+          const live = t.live();
+          if (live.length) { t.forfeit(live[Math.floor(Math.random() * live.length)]); forfeits++; }
+        } else if (t.phase === 'betting') {
           const d = AI.decide(t.aiContext(t.toAct), t.seats[t.toAct].profile);
           if (!t.act(t.toAct, d)) throw new Error('illegal ai action ' + JSON.stringify(d) + JSON.stringify(t.legalActions(t.toAct)));
         } else t.advance();
@@ -133,6 +187,6 @@ console.log('equity ok', eqAA.toFixed(3), eqFlush.toFixed(3));
       for (let i = 0; i < n; i++) if (t.seats[i] && t.seats[i].stack === 0) t.stand(i);
     }
   }
-  console.log(`simulation ok: ${hands} hands, ${showdowns} showdowns, ${splits} split pots`);
+  console.log(`simulation ok: ${hands} hands, ${showdowns} showdowns, ${splits} split pots, ${forfeits} players leaving mid-hand`);
 }
 console.log('ALL TESTS PASSED');

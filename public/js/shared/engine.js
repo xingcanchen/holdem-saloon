@@ -222,6 +222,20 @@
       return true;
     }
 
+    /** A player leaving mid-hand gives the hand up now, also out of turn and when all-in (an all-in hand gets no
+     *  turn to fold at). Not when it is the last hand still in: that one has already won. Returns true if folded. */
+    forfeit(i) {
+      const s = this.seats[i];
+      if (!this.inHandNow(i) || s.folded || this.live().length <= 1) return false;
+      if (this.phase === 'betting' && this.toAct === i) return this.act(i, { type: 'fold' });
+      s.folded = true;
+      s.lastAction = '弃牌';
+      this.history.push({ seat: i, street: this.street, type: 'fold', to: s.bet, amount: 0 });
+      this.emit({ type: 'action', seat: i, action: 'fold', label: '弃牌', amount: 0, to: s.bet, stack: s.stack });
+      if (this.phase === 'betting' && this.live().length <= 1) this.endBettingRound();
+      return true;
+    }
+
     needsAction(j) {
       const s = this.seats[j];
       return s && s.inHand && !s.folded && !s.allIn && (!s.acted || s.bet < this.currentBet);
@@ -250,12 +264,12 @@
 
     /** Return uncalled part of the largest bet this street. */
     returnUncalled() {
+      // Only a hand still in gets its uncalled bet back: a folded hand's bet stays in the pot. In normal play the
+      // top bet is never folded; a player who leaves mid-hand folds out of turn (forfeit) and can hold it, and
+      // returning it to their empty seat would lose it.
       let top = -1, topBet = 0, second = 0;
-      this.seats.forEach((s, i) => {
-        if (!s || !s.inHand) return;
-        if (s.bet > topBet) { second = topBet; topBet = s.bet; top = i; }
-        else if (s.bet > second) second = s.bet;
-      });
+      this.seats.forEach((s, i) => { if (s && s.inHand && !s.folded && s.bet > topBet) { topBet = s.bet; top = i; } });
+      this.seats.forEach((s, i) => { if (s && s.inHand && i !== top && s.bet > second) second = s.bet; });
       if (top >= 0 && topBet > second) {
         const s = this.seats[top], back = topBet - second;
         s.bet -= back; s.total -= back; s.stack += back;

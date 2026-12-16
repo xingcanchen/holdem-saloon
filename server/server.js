@@ -28,11 +28,16 @@ function lanAddresses() {
   return out;
 }
 
+// Client fields are untyped JSON: only numbers and strings are ever converted. Converting an object such as
+// {"toString":1} (TypeError) or a deeply nested array (RangeError) would throw and stop the whole server.
+const prim = (v) => (typeof v === 'number' || typeof v === 'string' ? v : undefined);
 const clampInt = (v, lo, hi, def) => {
-  const n = Math.floor(Number(v));
+  const n = Math.floor(Number(prim(v)));
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def;
 };
-const cleanName = (s, def) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || def;
+const str = (v) => (prim(v) === undefined ? '' : String(v));
+const cleanName = (s, def) => str(s).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || def;
+const cleanAvatar = (v, def) => (typeof v === 'string' && AVATAR_RE.test(v) ? v : def);
 
 function startServer(opts = {}) {
   const log = opts.log || ((...a) => console.log('[server]', ...a));
@@ -43,20 +48,28 @@ function startServer(opts = {}) {
 
   // ---------------- HTTP ----------------
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://x');
+    // A malformed request (bad percent-escape, null byte, broken absolute URL) gets a 400;
+    // it must never throw here, because that would take every table on this server down.
+    let url, p;
+    try {
+      url = new URL(req.url, 'http://x');
+      p = decodeURIComponent(url.pathname);
+    } catch (e) {
+      res.writeHead(400); res.end('Bad request'); return;
+    }
     if (url.pathname === '/api/info') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ app: 'holdem-saloon', port: actualPort, addresses: lanAddresses(), rooms: rooms.size }));
       return;
     }
-    let p = decodeURIComponent(url.pathname);
+    if (p.includes('\0')) { res.writeHead(400); res.end('Bad request'); return; }
     if (p === '/' || p === '') p = '/index.html';
     const file = path.normalize(path.join(PUBLIC, p));
-    if (!file.startsWith(PUBLIC)) { res.writeHead(403); res.end(); return; }
+    if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); res.end(); return; }
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) { res.writeHead(404); res.end('Not found'); return; }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-      fs.createReadStream(file).pipe(res);
+      fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
     });
   });
 
@@ -86,9 +99,11 @@ function startServer(opts = {}) {
   function joinRoom(c, room, buyIn, player) {
     if (c.roomId) leaveCurrent(c);
     if (room.freeSeatCount() <= 0) { send(c, { t: 'error', code: 'full' }); return; }
-    const amount = clampInt(buyIn, room.cfg.minBuyIn, room.cfg.maxBuyIn, room.cfg.buyIn);
+    // the default (100 BB) is clamped too: it can lie outside the room's buy-in range, and seatHuman clamps what it seats
+    const { minBuyIn, maxBuyIn } = room.cfg;
+    const amount = clampInt(buyIn, minBuyIn, maxBuyIn, Math.max(minBuyIn, Math.min(maxBuyIn, room.cfg.buyIn)));
     const name = cleanName(player.name, c.name);
-    const avatar = AVATAR_RE.test(player.avatar || '') ? player.avatar : c.avatar;
+    const avatar = cleanAvatar(player.avatar, c.avatar);
     c.name = name; c.avatar = avatar;
     send(c, { t: 'joined', info: room.info(), buyIn: amount });
     c.roomId = room.id;
@@ -109,16 +124,18 @@ function startServer(opts = {}) {
     const cfg = msg.cfg || {};
     const bb = clampInt(cfg.bb, 2, 1e7, 100);
     const sb = clampInt(cfg.sb, 1, bb, Math.floor(bb / 2));
+    const minBuyIn = clampInt(cfg.minBuyIn, bb * 10, bb * 1000, bb * 20);
+    const maxBuyIn = Math.max(minBuyIn, clampInt(cfg.maxBuyIn, bb * 20, bb * 2000, bb * 300));
     const id = 'r' + (++roomSerial) + crypto.randomBytes(2).toString('hex');
     const room = new Room({
       id, mode: 'online', autoStart: false,
       name: cleanName(cfg.name, 'Table ' + roomSerial),
       seats: clampInt(cfg.seats, 2, 9, 6), sb, bb,
-      buyIn: bb * 100, minBuyIn: clampInt(cfg.minBuyIn, bb * 10, bb * 1000, bb * 20), maxBuyIn: clampInt(cfg.maxBuyIn, bb * 20, bb * 2000, bb * 300),
+      buyIn: bb * 100, minBuyIn, maxBuyIn,
       difficulty: ['easy', 'normal', 'hard'].includes(cfg.difficulty) ? cfg.difficulty : 'normal',
       speed: ['fast', 'normal', 'slow'].includes(cfg.speed) ? cfg.speed : 'normal',
       turnTime: clampInt(cfg.turnTime, 0, 120, 25),
-      password: String(cfg.password || '').slice(0, 20),
+      password: str(cfg.password).slice(0, 20),
     });
     room.onEmpty = (r) => { rooms.delete(r.id); log(`room "${r.name}" closed`); broadcastRooms(); };
     rooms.set(id, room);
@@ -128,11 +145,20 @@ function startServer(opts = {}) {
 
   wss.on('connection', (ws) => {
     let c = null;
+    // ws reports bad frames (oversized or invalid) as an 'error' on the socket and then closes it;
+    // without a listener that error would be thrown and stop the whole server.
+    ws.on('error', () => {});
     ws.on('message', (data) => {
       let msg;
       try { msg = JSON.parse(data); } catch (e) { return; }
       if (!msg || typeof msg.t !== 'string') return;
+      // last line of defence: one bad message must never stop every table on the server
+      try { onMessage(msg); } catch (e) { log('bad message dropped:', e && e.message); }
+    });
+    const onMessage = (msg) => {
       if (msg.t === 'hello') {
+        // one identity per socket: a second hello would orphan the first identity (and its seat) for good
+        if (c) return;
         const existing = msg.token && clients.get(msg.token);
         if (existing) {
           c = existing;
@@ -148,7 +174,7 @@ function startServer(opts = {}) {
           if (room) { send(c, { t: 'joined', info: room.info(), buyIn: 0, resumed: true }); room.sendRoomInfo(); room.sendSync(room.clients.get(c.id)); }
         } else {
           const token = crypto.randomBytes(16).toString('hex');
-          c = { id: 'c' + crypto.randomBytes(4).toString('hex'), token, ws, name: cleanName(msg.name, 'Player'), avatar: AVATAR_RE.test(msg.avatar || '') ? msg.avatar : 'a2', roomId: null };
+          c = { id: 'c' + crypto.randomBytes(4).toString('hex'), token, ws, name: cleanName(msg.name, 'Player'), avatar: cleanAvatar(msg.avatar, 'a2'), roomId: null };
           clients.set(token, c);
           send(c, { t: 'welcome', clientId: c.id, token });
         }
@@ -179,7 +205,7 @@ function startServer(opts = {}) {
           }
         }
       }
-    });
+    };
     ws.on('close', () => {
       if (!c || c.ws !== ws) return;
       c.ws = null;

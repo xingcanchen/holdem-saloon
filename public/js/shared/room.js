@@ -7,6 +7,10 @@
   'use strict';
   const { Table, sanitizeEvent, sanitizeSnap } = Engine;
   const SPEED = { fast: 0.55, normal: 1, slow: 1.5 };
+  const ACTIONS = ['fold', 'check', 'call', 'raise', 'bet', 'allin'];
+  // client fields are untyped JSON: convert only numbers/strings (Number({toString:1}) throws)
+  const num = (v) => (typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN);
+  const text = (v) => (typeof v === 'string' ? v : '');
 
   class Room {
     /**
@@ -107,6 +111,8 @@
       }
       this.sendRoomInfo();
       this.broadcastSync();
+      // a started room whose humans all stood up stopped dealing (nextHand returns with no timer): restart it
+      if (this.started && (t.phase === 'idle' || t.phase === 'handEnd') && !this.timer) this.tick();
       return seat;
     }
 
@@ -144,14 +150,29 @@
       const s = t.seats[i];
       c.seats = c.seats.filter((x) => x !== i);
       if (!s) return 0;
-      const chips = s.stack;
+      // the last hand still in has won, but the pot is paid a moment later: pay it now, or it is lost when the
+      // seat goes to a bot or the room closes
+      const live = t.live();
+      if (t.inHandNow(i) && t.phase === 'streetEnd' && live.length === 1 && live[0] === i) {
+        t.advance();
+        this.flush();
+        this.tick();
+      }
+      // a top-up bought during this hand is still pending: pay it back too, the seat goes to a bot
+      const chips = s.stack + (s.pendingRebuy || 0);
+      s.pendingRebuy = 0;
       this.notice('leave', { who: this.who(s) });
       if (t.inHandNow(i)) {
         s.stack = 0;
         s.leaving = true;
         s.isBot = false;
         s.away = true;
-        if (t.toAct === i) { this.clearTurnTimer(); t.act(i, { type: 'fold' }); this.flush(); this.tick(); }
+        // leaving folds the hand now, as the leave dialog says; a live hand could win a pot that then vanishes with the seat
+        const wasTurn = t.phase === 'betting' && t.toAct === i;
+        if (t.forfeit(i)) {
+          this.flush();
+          if (wasTurn || t.phase !== 'betting') { this.clearTurnTimer(); this.tick(); }
+        }
       } else {
         this.sitBot(i);
         this.notice('botIn', { who: this.who(t.seats[i]) });
@@ -281,7 +302,9 @@
       if (t.phase !== 'betting' || t.toAct !== i) return this.tick();
       this.clearTurnTimer();
       const L = t.legalActions(i);
-      t.act(i, { type: L && L.canCheck ? 'check' : 'fold' });
+      // a seat whose player has left folds; checking it down could win a pot that then vanishes with the seat
+      const owner = this.clientForSeat(i);
+      t.act(i, { type: L && L.canCheck && owner ? 'check' : 'fold' });
       this.flush();
       this.tick();
     }
@@ -295,22 +318,23 @@
       const t = this.table;
       switch (msg.t) {
         case 'action': {
-          const seat = Number(msg.seat);
+          const seat = num(msg.seat);
           if (!c.seats.includes(seat) || t.phase !== 'betting' || t.toAct !== seat) return;
+          if (!ACTIONS.includes(msg.type)) return; // before the clock is cleared, or a bad type stops the turn clock for good
           const s = t.seats[seat];
           s.away = false; c.timeouts = 0;
           this.clearTurnTimer();
-          if (t.act(seat, { type: msg.type, to: msg.to })) { this.flush(); this.tick(); }
+          if (t.act(seat, { type: msg.type, to: num(msg.to) })) { this.flush(); this.tick(); }
           break;
         }
         case 'start':
           if (clientId === this.hostId || this.cfg.mode === 'local') this.start();
           break;
         case 'rebuy': {
-          const seat = Number(msg.seat);
+          const seat = num(msg.seat);
           if (!c.seats.includes(seat)) return;
           const s = t.seats[seat];
-          const amt = Math.max(0, Math.min(Math.floor(msg.amount || 0), this.cfg.maxBuyIn - s.stack - (s.pendingRebuy || 0)));
+          const amt = Math.max(0, Math.min(Math.floor(num(msg.amount)) || 0, this.cfg.maxBuyIn - s.stack - (s.pendingRebuy || 0)));
           if (amt <= 0) { c.send({ t: 'rebuyResult', seat, amount: 0 }); return; }
           if (t.inHandNow(seat)) s.pendingRebuy = (s.pendingRebuy || 0) + amt;
           else { s.stack += amt; s.sittingOut = false; s.away = false; }
@@ -321,7 +345,7 @@
           break;
         }
         case 'sitOut': {
-          const seat = Number(msg.seat);
+          const seat = num(msg.seat);
           if (!c.seats.includes(seat)) return;
           const s = t.seats[seat];
           s.sittingOut = !!msg.value;
@@ -335,7 +359,7 @@
           break;
         }
         case 'standUp': {
-          const seat = Number(msg.seat);
+          const seat = num(msg.seat);
           if (!c.seats.includes(seat)) return;
           const chips = this.releaseSeat(c, seat);
           c.send({ t: 'cashOut', seat, chips });
@@ -343,17 +367,17 @@
           break;
         }
         case 'chat': {
-          const text = String(msg.text || '').slice(0, 120);
-          if (!text.trim()) return;
+          const txt = text(msg.text).slice(0, 120);
+          if (!txt.trim()) return;
           const seat = c.seats[0];
           const name = seat != null && t.seats[seat] ? t.seats[seat].name : c.name;
-          this.broadcast({ t: 'chat', from: name, seat: seat == null ? -1 : seat, text });
+          this.broadcast({ t: 'chat', from: name, seat: seat == null ? -1 : seat, text: txt });
           break;
         }
         case 'emote': {
           const seat = c.seats[0];
           if (seat == null) return;
-          this.broadcast({ t: 'emote', seat, id: String(msg.id || '').slice(0, 16) });
+          this.broadcast({ t: 'emote', seat, id: text(msg.id).slice(0, 16) });
           break;
         }
         case 'sync':

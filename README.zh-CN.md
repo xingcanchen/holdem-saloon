@@ -96,7 +96,7 @@ npm install
 
 npm start          # 桌面版（Electron）
 npm run server     # 网页版 + 联机服务器，地址 http://localhost:7777
-npm test           # 规则引擎和联机测试
+npm test           # 规则引擎、联机和服务器测试
 npm run dist       # 打包 Windows 便携版和安装版，输出到 dist/
 ```
 
@@ -131,7 +131,7 @@ public/                 游戏客户端（纯 HTML/CSS/JS，不需要构建）
   fonts/                内置网页字体及其许可证
 server/server.js        静态文件服务器 + WebSocket 联机服务器
 electron/main.js        桌面版外壳（启动服务器并打开游戏窗口）
-test/                   引擎和联机测试
+test/                   引擎、联机和服务器测试
 tools/build-fonts.js    把网页字体和许可证复制到 public/fonts
 ```
 
