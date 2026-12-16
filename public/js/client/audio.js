@@ -1,9 +1,8 @@
-/* All sound is synthesized with WebAudio – no audio files.
- * SFX: two complete sets (frontier saloon vs. neon casino).
- * Music: two procedural tracks – a fingerpicked desert ballad with a whistled tune, and a synthwave groove. */
+/* Sound effects are synthesized live with Web Audio: two complete sets (frontier saloon vs. neon casino).
+ * Music: one looping track per theme, recorded from scores played with MuseScore Studio's Muse Sounds instruments. */
 (function () {
   'use strict';
-  let ctx = null, sfxBus = null, musicBus = null, noiseBuf = null, reverb = null;
+  let ctx = null, sfxBus = null, musicBus = null, noiseBuf = null;
   let volume = 0.7, enabled = true, skin = 'west';
 
   function init() {
@@ -16,17 +15,6 @@
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    // generated hall impulse response shared by the music tracks
-    reverb = ctx.createConvolver();
-    const len = Math.floor(ctx.sampleRate * 2.4);
-    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const ch = ir.getChannelData(c);
-      for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
-    }
-    reverb.buffer = ir;
-    const revOut = ctx.createGain(); revOut.gain.value = 0.55;
-    reverb.connect(revOut); revOut.connect(musicBus);
     return ctx;
   }
   function ready() {
@@ -159,215 +147,117 @@
   window.SFX = S;
 
   // =====================================================================
-  // MUSIC
+  // MUSIC – one looping track per theme: assets/music/<theme>.ogg (.m4a where Ogg Vorbis is not supported).
+  // Composed as scores and played with MuseScore Studio 4's Muse Sounds instruments.
   // =====================================================================
-  const STEPS_PER_BAR = 16;
-
-  // ---------- frontier: fingerpicked guitar (Karplus–Strong), whistle, soft percussion ----------
-  const ksCache = new Map();
-  function ksBuffer(midi) {
-    if (ksCache.has(midi)) return ksCache.get(midi);
-    const sr = ctx.sampleRate, freq = mtof(midi);
-    const n = Math.floor(sr * 2.2);
-    const buf = ctx.createBuffer(1, n, sr);
-    const d = buf.getChannelData(0);
-    const period = Math.max(2, Math.round(sr / freq - 0.5));
-    const ring = new Float32Array(period);
-    let last = 0;
-    for (let i = 0; i < period; i++) { const r = Math.random() * 2 - 1; last = last * 0.55 + r * 0.45; ring[i] = last; }
-    const decay = midi > 64 ? 0.9955 : 0.998;
-    let idx = 0;
-    for (let i = 0; i < n; i++) {
-      const cur = ring[idx], nxt = ring[(idx + 1) % period];
-      ring[idx] = decay * 0.5 * (cur + nxt);
-      d[i] = cur;
-      idx = (idx + 1) % period;
-    }
-    ksCache.set(midi, buf);
-    return buf;
-  }
-  function pluck(t, midi, gain, bus, rev) {
-    const src = ctx.createBufferSource();
-    src.buffer = ksBuffer(midi);
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600;
-    const g = ctx.createGain(); g.gain.value = gain;
-    src.connect(f); f.connect(g); g.connect(bus);
-    if (rev) { const s = ctx.createGain(); s.gain.value = rev; g.connect(s); s.connect(reverb); }
-    src.start(t); src.stop(t + 2.2);
-  }
-  function whistle(t, midi, dur, bus) {
-    const o = ctx.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(mtof(midi) * 0.985, t);
-    o.frequency.setTargetAtTime(mtof(midi), t, 0.03);
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 5.4;
-    const lfoG = ctx.createGain(); lfoG.gain.setValueAtTime(0, t); lfoG.gain.linearRampToValueAtTime(mtof(midi) * 0.009, t + Math.min(dur, 0.5));
-    lfo.connect(lfoG); lfoG.connect(o.frequency);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.075, t + 0.06);
-    g.gain.setValueAtTime(0.07, t + Math.max(0.07, dur - 0.08));
-    g.gain.linearRampToValueAtTime(0, t + dur + 0.05);
-    o.connect(g); g.connect(bus);
-    const s = ctx.createGain(); s.gain.value = 0.8; g.connect(s); s.connect(reverb);
-    // breath
-    const nb = noise(t, dur + 0.05, { type: 'bandpass', freq: mtof(midi), q: 8, gain: 0.012, attack: 0.05, out: bus });
-    void nb;
-    o.start(t); lfo.start(t); o.stop(t + dur + 0.1); lfo.stop(t + dur + 0.1);
-  }
-  const WEST_CHORDS = {
-    Am: { b: 45, b2: 52, u: [57, 60, 64] }, G: { b: 43, b2: 50, u: [55, 59, 62] }, F: { b: 41, b2: 48, u: [53, 57, 60] },
-    E: { b: 40, b2: 47, u: [52, 56, 59] }, Dm: { b: 38, b2: 45, u: [50, 53, 57] },
-  };
-  const WEST_FORM = ['Am', 'G', 'F', 'E', 'Am', 'G', 'F', 'E', 'Dm', 'Am', 'F', 'E', 'Dm', 'Am', 'E', 'Am'];
-  // whistled tune over the first 8 bars: [bar, step, midi, lengthInSteps]
-  const WEST_TUNE = [
-    [0, 0, 76, 6], [0, 6, 74, 2], [0, 8, 72, 4], [0, 12, 69, 4],
-    [1, 0, 74, 8], [1, 8, 71, 4], [1, 12, 67, 4],
-    [2, 0, 72, 6], [2, 6, 69, 2], [2, 8, 69, 8],
-    [3, 0, 68, 4], [3, 4, 71, 4], [3, 8, 76, 8],
-    [4, 0, 81, 6], [4, 6, 79, 2], [4, 8, 76, 8],
-    [5, 0, 74, 4], [5, 4, 76, 4], [5, 8, 74, 4], [5, 12, 71, 4],
-    [6, 0, 72, 8], [6, 8, 69, 8],
-    [7, 0, 71, 4], [7, 4, 68, 4], [7, 8, 64, 8],
-  ];
-  const WEST_PICK = { 0: 'b', 3: 1, 6: 2, 8: 'b2', 10: 0, 12: 1, 14: 2 };
-  const WEST_TRACK = {
-    bpm: 84, bars: WEST_FORM.length,
-    step(step, t, bus, loop) {
-      const bar = Math.floor(step / STEPS_PER_BAR), s = step % STEPS_PER_BAR;
-      const ch = WEST_CHORDS[WEST_FORM[bar]];
-      const p = WEST_PICK[s];
-      const swing = s % 4 === 2 ? 0.035 : 0;
-      if (p === 'b') pluck(t, ch.b, 0.34, bus, 0.25);
-      else if (p === 'b2') pluck(t, ch.b2, 0.26, bus, 0.25);
-      else if (p != null) pluck(t + swing, ch.u[p] + (bar % 8 === 7 && s > 8 ? 12 : 0), 0.16, bus, 0.35);
-      if (s === 0 && (bar === 0 || bar === 8)) { // strum the chord at section starts
-        ch.u.forEach((m, i) => pluck(t + 0.018 * i, m, 0.12, bus, 0.4));
-      }
-      // soft percussion: low boom on 1, shaker on the off-beats
-      if (s === 0) tone(t, 72, 0.35, { gain: 0.16, slideTo: 44, out: bus });
-      if (s % 4 === 2) noise(t + swing, 0.06, { type: 'highpass', freq: 6000, gain: 0.025, out: bus });
-      // whistle melody on odd loops' first half
-      if (loop % 2 === 1 && bar < 8) {
-        for (const [b, st, m, len] of WEST_TUNE) if (b === bar && st === s) whistle(t, m, len * this.stepDur - 0.02, bus);
-      }
-    },
-  };
-
-  // ---------- neon: synthwave – octave bass, pads, arpeggio, drums, lead ----------
-  const NEON_CHORDS = {
-    Dm: { r: 38, pad: [62, 65, 69], arp: [74, 77, 81] }, Bb: { r: 34, pad: [58, 62, 65], arp: [70, 74, 77] },
-    F: { r: 41, pad: [57, 60, 65], arp: [77, 81, 84] }, C: { r: 36, pad: [55, 60, 64], arp: [72, 76, 79] },
-    Gm: { r: 43, pad: [55, 58, 62], arp: [67, 70, 74] }, A: { r: 45, pad: [57, 61, 64], arp: [69, 73, 76] },
-  };
-  const NEON_FORM = ['Dm', 'Bb', 'F', 'C', 'Dm', 'Bb', 'F', 'C', 'Gm', 'Dm', 'Bb', 'C', 'Gm', 'Dm', 'Bb', 'A'];
-  const NEON_LEAD = [
-    [8, 0, 74, 6], [8, 6, 72, 2], [8, 8, 70, 8], [9, 0, 69, 8], [9, 8, 65, 4], [9, 12, 69, 4],
-    [10, 0, 70, 6], [10, 6, 72, 2], [10, 8, 74, 8], [11, 0, 76, 8], [11, 8, 72, 8],
-    [12, 0, 74, 6], [12, 6, 77, 2], [12, 8, 79, 8], [13, 0, 77, 8], [13, 8, 74, 8],
-    [14, 0, 77, 4], [14, 4, 74, 4], [14, 8, 70, 8], [15, 0, 73, 8], [15, 8, 76, 8],
-  ];
-  let neonDelay = null;
-  function neonFx(bus) {
-    if (neonDelay && neonDelay.bus === bus) return neonDelay;
-    const input = ctx.createGain();
-    const d = ctx.createDelay(1.0); d.delayTime.value = 0.45;
-    const fb = ctx.createGain(); fb.gain.value = 0.36;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
-    const wet = ctx.createGain(); wet.gain.value = 0.32;
-    input.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(bus);
-    neonDelay = { bus, input };
-    return neonDelay;
-  }
-  function synth(t, midi, dur, { types = ['sawtooth'], detunes = [0], gain = 0.05, cutoff = 1500, attack = 0.01, release = 0.12, bus, send = 0, delay = 0 }) {
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff; f.Q.value = 0.8;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(gain, t + attack);
-    g.gain.setValueAtTime(gain, t + Math.max(attack, dur));
-    g.gain.linearRampToValueAtTime(0, t + dur + release);
-    f.connect(g); g.connect(bus);
-    if (send) { const s = ctx.createGain(); s.gain.value = send; g.connect(s); s.connect(reverb); }
-    if (delay) { const s = ctx.createGain(); s.gain.value = delay; g.connect(s); s.connect(neonFx(bus).input); }
-    types.forEach((type, i) => {
-      const o = ctx.createOscillator(); o.type = type; o.frequency.value = mtof(midi); o.detune.value = detunes[i] || 0;
-      o.connect(f); o.start(t); o.stop(t + dur + release + 0.05);
-    });
-  }
-  const NEON_TRACK = {
-    bpm: 100, bars: NEON_FORM.length,
-    step(step, t, bus, loop) {
-      const bar = Math.floor(step / STEPS_PER_BAR), s = step % STEPS_PER_BAR;
-      const ch = NEON_CHORDS[NEON_FORM[bar]];
-      const sd = this.stepDur;
-      // octave bass on eighths
-      if (s % 2 === 0) synth(t, ch.r + (s % 4 === 2 ? 12 : 0), sd * 1.4, { types: ['sawtooth'], gain: 0.11, cutoff: 520, attack: 0.005, release: 0.06, bus });
-      // pad, one chord per bar
-      if (s === 0) ch.pad.forEach((m) => synth(t, m, sd * 15, { types: ['sawtooth', 'sawtooth'], detunes: [-8, 8], gain: 0.018, cutoff: 1300, attack: 0.35, release: 0.5, bus, send: 0.5 }));
-      // arpeggio on sixteenths (from bar 2 of each loop)
-      if (bar > 0 || loop > 0) {
-        const seq = [0, 1, 2, 1];
-        const m = ch.arp[seq[s % 4]] + (s >= 8 && s % 4 === 3 ? 12 : 0);
-        synth(t, m, sd * 0.5, { types: ['square'], gain: 0.022, cutoff: 2400, attack: 0.003, release: 0.08, bus, delay: 0.6 });
-      }
-      // drums
-      if (s === 0 || s === 8 || (s === 10 && bar % 2 === 1)) { tone(t, 150, 0.32, { gain: 0.42, slideTo: 42, out: bus }); }
-      if (s === 4 || s === 12) { noise(t, 0.2, { type: 'bandpass', freq: 1800, q: 0.7, gain: 0.13, out: bus }); tone(t, 200, 0.1, { gain: 0.08, slideTo: 140, out: bus }); const r = noise(t, 0.3, { type: 'bandpass', freq: 2000, q: 0.6, gain: 0.05, out: reverb }); void r; }
-      if (s % 2 === 0) noise(t, s === 14 ? 0.14 : 0.035, { type: 'highpass', freq: 8000, gain: s % 4 === 2 ? 0.035 : 0.02, out: bus });
-      // lead in the second half of odd loops
-      if (loop % 2 === 1) {
-        for (const [b, st, m, len] of NEON_LEAD) if (b === bar && st === s) synth(t, m, len * sd - 0.03, { types: ['sawtooth', 'sawtooth'], detunes: [-6, 6], gain: 0.032, cutoff: 2200, attack: 0.02, release: 0.18, bus, send: 0.35, delay: 0.35 });
-      }
-    },
-  };
-  WEST_TRACK.stepDur = 60 / WEST_TRACK.bpm / 4;
-  NEON_TRACK.stepDur = 60 / NEON_TRACK.bpm / 4;
-  const TRACKS = { west: WEST_TRACK, neon: NEON_TRACK };
-
+  const MUSIC_DIR = 'assets/music/';
+  const TRACKS = { west: { gain: 0.65 }, neon: { gain: 0.65 } }; // files are mastered to -18 LUFS
+  const MUSIC_LEVEL = 0.55; // music volume slider (0..1) -> bus gain
+  const FADE_IN = 1.6;
   let mVolume = 0.45, mEnabled = true, mSkin = 'west', started = false;
-  let cur = null; // {track, bus, step, next, timer, loop}
+  let cur = null; // the playing track: { id, stop(fade, remember) }
+  const resumeAt = {}; // theme -> seconds into its loop, kept while music is paused so it carries on from there
 
-  function startTrack(id) {
-    const track = TRACKS[id];
-    const bus = ctx.createGain();
-    bus.gain.setValueAtTime(0, ctx.currentTime);
-    bus.gain.linearRampToValueAtTime(1, ctx.currentTime + 1.6);
-    bus.connect(musicBus);
-    const st = { track, bus, step: 0, loop: 0, next: ctx.currentTime + 0.1 };
-    st.timer = setInterval(() => schedule(st), 40);
-    schedule(st);
-    return st;
-  }
-  function schedule(st) {
-    const total = st.track.bars * STEPS_PER_BAR;
-    while (st.next < ctx.currentTime + 0.3) {
-      try { st.track.step(st.step, st.next, st.bus, st.loop); } catch (e) { /* keep the clock running */ }
-      st.next += st.track.stepDur;
-      st.step++;
-      if (st.step >= total) { st.step = 0; st.loop++; }
+  let musicExt = null;
+  function musicUrl(id) {
+    if (!musicExt) {
+      const a = document.createElement('audio');
+      musicExt = a.canPlayType && a.canPlayType('audio/ogg; codecs="vorbis"') ? 'ogg' : 'm4a';
     }
+    return MUSIC_DIR + id + '.' + musicExt;
   }
-  function stopTrack(st, fade = 0.9) {
-    if (!st) return;
-    clearInterval(st.timer);
+  const wantMusic = () => started && mEnabled && !document.hidden;
+  const busLevel = () => (wantMusic() ? mVolume * MUSIC_LEVEL : 0);
+
+  // Decoded once per theme and kept. Pages opened straight from disk (file://) cannot fetch, so they use <audio>.
+  const decoded = {};
+  function loadBuffer(id) {
+    if (!(id in decoded)) {
+      decoded[id] = (location.protocol === 'file:' ? Promise.reject(new Error('file://')) : fetch(musicUrl(id)))
+        .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+        .then((ab) => new Promise((resolve, reject) => ctx.decodeAudioData(ab, resolve, reject)))
+        .catch(() => { delete decoded[id]; return null; }); // forget failures so a later start can try again
+    }
+    return decoded[id];
+  }
+
+  // Gapless loop through the music bus.
+  function playBuffer(id, buf, from) {
+    const bus = ctx.createGain();
     const t = ctx.currentTime;
-    st.bus.gain.cancelScheduledValues(t);
-    st.bus.gain.setValueAtTime(st.bus.gain.value, t);
-    st.bus.gain.linearRampToValueAtTime(0, t + fade);
-    setTimeout(() => { try { st.bus.disconnect(); } catch (e) { /* */ } }, fade * 1000 + 2500);
+    bus.gain.setValueAtTime(0, t);
+    bus.gain.linearRampToValueAtTime(TRACKS[id].gain, t + FADE_IN);
+    bus.connect(musicBus);
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    src.connect(bus);
+    const off = from % buf.duration;
+    const t0 = t - off;
+    src.start(t, off);
+    return {
+      stop(fade, remember) {
+        const now = ctx.currentTime;
+        if (remember) resumeAt[id] = (now - t0) % buf.duration;
+        bus.gain.cancelScheduledValues(now);
+        bus.gain.setValueAtTime(bus.gain.value, now);
+        bus.gain.linearRampToValueAtTime(0, now + fade);
+        try { src.stop(now + fade + 0.05); } catch (e) { /* already stopped */ }
+        setTimeout(() => { try { bus.disconnect(); } catch (e) { /* */ } }, fade * 1000 + 500);
+      },
+    };
   }
+
+  // Fallback: a looping <audio> element with its own volume ramps (it cannot go through Web Audio on file://).
+  function playElement(id, from) {
+    const el = new Audio(musicUrl(id));
+    el.loop = true;
+    let f = 0, goal = 1, rate = 1 / FADE_IN, bus = busLevel();
+    const tick = () => {
+      f = goal > f ? Math.min(goal, f + rate * 0.05) : Math.max(goal, f - rate * 0.05);
+      bus += (busLevel() - bus) * 0.2;
+      el.volume = Math.max(0, Math.min(1, f * TRACKS[id].gain * bus));
+      if (goal === 0 && f === 0) { clearInterval(timer); el.pause(); el.removeAttribute('src'); el.load(); }
+    };
+    const timer = setInterval(tick, 50);
+    if (from) el.addEventListener('loadedmetadata', () => { el.currentTime = from % (el.duration || Infinity); }, { once: true });
+    tick();
+    el.play().catch(() => { clearInterval(timer); el.removeAttribute('src'); el.load(); }); // blocked or missing: stay silent
+    return {
+      stop(fade, remember) {
+        if (remember) resumeAt[id] = el.currentTime;
+        goal = 0; rate = 1 / Math.max(0.05, fade);
+      },
+    };
+  }
+
+  function startTrack(id, from) {
+    const v = { id, inner: null, stopped: false };
+    v.stop = (fade, remember) => {
+      v.stopped = true;
+      if (v.inner) v.inner.stop(fade, remember);
+      else if (remember) resumeAt[id] = from;
+    };
+    loadBuffer(id).then((buf) => {
+      if (v.stopped) return;
+      v.inner = buf ? playBuffer(id, buf, from) : playElement(id, from);
+    });
+    return v;
+  }
+
   function applyMusic() {
     if (!ctx) return;
-    const want = started && mEnabled && !document.hidden;
-    musicBus.gain.setTargetAtTime(want ? mVolume * 0.55 : 0, ctx.currentTime, 0.25);
+    const want = wantMusic();
+    musicBus.gain.setTargetAtTime(busLevel(), ctx.currentTime, 0.25);
     if (want && (!cur || cur.id !== mSkin)) {
-      stopTrack(cur);
-      neonDelay = null;
-      cur = startTrack(mSkin);
-      cur.id = mSkin;
+      const switching = !!cur;
+      if (cur) cur.stop(0.9, false);
+      // a theme change starts the new theme from its top; coming back from a pause continues where it was
+      const from = switching ? 0 : resumeAt[mSkin] || 0;
+      delete resumeAt[mSkin];
+      cur = startTrack(mSkin, from);
     } else if (!want && cur) {
-      const c = cur; cur = null;
-      setTimeout(() => { if (cur !== c) stopTrack(c, 0.2); }, 600);
+      cur.stop(0.6, true);
+      cur = null;
     }
   }
 

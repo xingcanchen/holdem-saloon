@@ -1,7 +1,7 @@
 {
   "name": "holdem-saloon",
   "productName": "HoldemSaloon",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "德州酒馆 Hold'em Saloon - 德州扑克（单机 AI / 同屏多人 / 联机），虚拟积分仅供娱乐",
   "main": "electron/main.js",
   "scripts": {

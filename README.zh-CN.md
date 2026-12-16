@@ -35,11 +35,11 @@
   - **同屏多人**：几个人共用一个屏幕轮流操作，其他座位由 AI 补上
   - **联机 / 局域网**：一台机器当主机，其他人用桌面版**或任何浏览器**加入；空位由 AI 补，掉线后可以重连
 - **两套完整主题，在主菜单选择，互不混用**：每套都有自己的界面、背景、12 位玩家头像、3 位荷官、筹码、牌桌、牌面、文案、背景音乐和音效。
-  - **西部荒野**：羊皮纸书信、木招牌、黄铜、陶土筹码，指弹吉他配口哨的配乐。
-  - **赛博霓虹**：全息 HUD 面板、灯带牌桌、六边形网格台面，合成器波配乐。
+  - **西部荒野**：羊皮纸书信、木招牌、黄铜、陶土筹码，立式钢琴、单簧管和小提琴的酒馆乐队配乐。
+  - **赛博霓虹**：全息 HUD 面板、灯带牌桌、六边形网格台面，电钢琴、次中音萨克斯和颤音琴的深夜爵士配乐。
 - **可更换荷官**：每套主题三位可选，也可以上传自己的图片。
 - **贴心功能**：牌型提示和可选的胜率显示、四色牌、动画速度、音乐和音效分开调节、联机时的表情和聊天。
-- **没有音频文件**：所有音乐和音效都由 Web Audio API 实时合成。
+- **配乐和音效**：两套主题各有一首循环配乐，乐谱用 MuseScore Studio 写成、用 Muse Sounds 真乐器音源演奏；音效仍由 Web Audio API 实时合成。
 
 ## 下载游玩（Windows）
 
@@ -125,9 +125,9 @@ npm run dist       # 打包 Windows 便携版和安装版，输出到 dist/
 ```
 public/                 游戏客户端（纯 HTML/CSS/JS，不需要构建）
   js/shared/            规则引擎、牌型判断、AI、房间逻辑，浏览器和服务器共用
-  js/client/            界面、主题、两套皮肤的文案、程序化音频、联网
+  js/client/            界面、主题、两套皮肤的文案、配乐播放和实时合成音效、联网
   css/                  基础布局 + 每套主题一个样式表
-  assets/               图片（头像、荷官、背景、牌背、界面）
+  assets/               图片（头像、荷官、背景、牌背、界面）和两首循环配乐
   fonts/                内置网页字体及其许可证
 server/server.js        静态文件服务器 + WebSocket 联机服务器
 electron/main.js        桌面版外壳（启动服务器并打开游戏窗口）
@@ -138,6 +138,7 @@ tools/build-fonts.js    把网页字体和许可证复制到 public/fonts
 ## 致谢
 
 - **美术**：头像、荷官、背景和界面图片由 AI 图像工具（OpenAI Codex 图像生成）生成后再加工。两套主题只借鉴西部和赛博朋克这两种题材的整体风格，没有使用任何现有游戏的角色、名称、标志或素材。
+- **配乐**：两套主题的乐谱都是为这个游戏写的，用 [MuseScore Studio](https://musescore.org/) 4 的 Muse Sounds 乐器演奏。
 - **字体**：Noto Serif SC、霞鹜文楷、站酷庆科黄油体、Rye、Orbitron、Share Tech Mono、Rajdhani（SIL Open Font License 1.1），以及 Special Elite（Apache License 2.0）。许可证全文在 `public/fonts/*/` 中。
 - **依赖库**：联机服务器使用 [ws](https://github.com/websockets/ws)，桌面版使用 [Electron](https://www.electronjs.org/) 和 [electron-builder](https://www.electron.build/)。
 

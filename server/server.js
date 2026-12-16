@@ -13,7 +13,7 @@ const PUBLIC = path.join(__dirname, '..', 'public');
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2', '.json': 'application/json',
+  '.woff2': 'font/woff2', '.json': 'application/json', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
 };
 const RECONNECT_GRACE_MS = 90 * 1000;
 const AVATAR_RE = /^a(\d|1[01])$/; // avatar slots a0..a11 (each skin draws its own portrait)

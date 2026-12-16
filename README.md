@@ -37,11 +37,11 @@
   - **Hot-seat**: several people share one screen and take turns; AI fills the other seats
   - **Online / LAN**: one machine hosts, everyone else joins from the desktop app *or any web browser*; AI fills empty seats and players can reconnect after a drop
 - **Two full themes, chosen on the main menu and never mixed** — each has its own UI, backgrounds, 12 player avatars, 3 dealers, chips, table, card faces, wording, background music and sound effects.
-  - **Wild West**: parchment letters, wooden signboards, brass, clay chips, a fingerpicked guitar-and-whistle soundtrack.
-  - **Neon**: holographic HUD panels, a light-ring table, hex-grid felt, a synthwave soundtrack.
+  - **Wild West**: parchment letters, wooden signboards, brass, clay chips, a saloon-band soundtrack of upright piano, clarinet and fiddle.
+  - **Neon**: holographic HUD panels, a light-ring table, hex-grid felt, a late-night jazz soundtrack of electric piano, tenor sax and vibraphone.
 - **Swappable dealers** — pick one of three per theme or upload your own picture.
 - **Quality-of-life touches** — hand-strength label with optional equity, four-color deck, animation speed, separate music and SFX volume, emotes and table chat online.
-- **No audio files** — all music and sound effects are synthesized live with the Web Audio API.
+- **Recorded score, synthesized effects** — each theme has its own looping score, written for MuseScore Studio and played with its Muse Sounds instruments; every sound effect is still synthesized live with the Web Audio API.
 
 ## Download and play (Windows)
 
@@ -125,9 +125,9 @@ Each AI seat is a fixed **persona** (name + avatar) with a fixed **playing style
 ```
 public/                 the game client (plain HTML/CSS/JS, no build step)
   js/shared/            rules engine, hand evaluator, AI, room logic — shared by browser and server
-  js/client/            UI, themes, texts for both skins, procedural audio, networking
+  js/client/            UI, themes, texts for both skins, music player and synthesized sound effects, networking
   css/                  base layout + one stylesheet per theme
-  assets/               images (avatars, dealers, backgrounds, card backs, UI)
+  assets/               images (avatars, dealers, backgrounds, card backs, UI) and the two music loops
   fonts/                bundled web fonts with their licenses
 server/server.js        static file server + WebSocket multiplayer server
 electron/main.js        desktop wrapper (starts the server and opens the game window)
@@ -138,6 +138,7 @@ tools/build-fonts.js    copies the web fonts and their licenses into public/font
 ## Credits
 
 - **Art:** the avatars, dealers, backgrounds and UI images were generated with AI image tools (OpenAI Codex image generation) and then edited. The themes are inspired by the Western and cyberpunk genres in general; no characters, names, logos or other assets from any existing game are used.
+- **Music:** both themes' scores were written for this game and played with the Muse Sounds instruments in [MuseScore Studio](https://musescore.org/) 4.
 - **Fonts:** Noto Serif SC, LXGW WenKai, ZCOOL QingKe HuangYou, Rye, Orbitron, Share Tech Mono and Rajdhani (SIL Open Font License 1.1), and Special Elite (Apache License 2.0). License texts are in `public/fonts/*/`.
 - **Libraries:** [ws](https://github.com/websockets/ws) for the multiplayer server, [Electron](https://www.electronjs.org/) and [electron-builder](https://www.electron.build/) for the desktop app.
 
